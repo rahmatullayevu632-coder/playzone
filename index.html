@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PLAYZONE — birga o‘yna</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="logo">PLAY<span>ZONE</span></div>
+    <div id="conn" class="conn" title="Ulanish holati"></div>
+  </header>
+
+  <main>
+    <!-- BOSH SAHIFA -->
+    <section id="view-home" class="view">
+      <h1>Do‘stlar bilan birga o‘yna</h1>
+      <p class="muted">Dastur o‘rnatish shart emas. Xona oching, kodni do‘stingizga yuboring.</p>
+
+      <div class="card">
+        <label for="name">Taxallusingiz</label>
+        <input id="name" maxlength="20" placeholder="Masalan: Ulugbek" autocomplete="off">
+      </div>
+
+      <div class="card">
+        <div class="game-head">
+          <div class="game-icon">✕○</div>
+          <div class="game-info">
+            <h2>X-O</h2>
+            <p class="muted">2 o‘yinchi · 3×3, 4×4, 5×5</p>
+          </div>
+          <button id="btn-create" class="btn primary">Xona yaratish</button>
+        </div>
+        <div class="opts">
+          <label for="xo-size">Taxta o‘lchami</label>
+          <select id="xo-size">
+            <option value="3">3×3 · 3 ta ketma-ket</option>
+            <option value="4">4×4 · 4 ta ketma-ket</option>
+            <option value="5">5×5 · 4 ta ketma-ket</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="game-head">
+          <div class="game-icon">🧱</div>
+          <div class="game-info">
+            <h2>Blockade</h2>
+            <p class="muted">2 o‘yinchi · 9×9 · devorlar</p>
+          </div>
+          <button id="btn-create-bk" class="btn primary">Xona yaratish</button>
+        </div>
+        <div class="opts">
+          <label for="bk-mode">Rejim</label>
+          <select id="bk-mode">
+            <option value="face">1. Bir-biriga qarab borish</option>
+            <option value="flag">2. O‘rtadagi bayroqqa borish</option>
+            <option value="same">3. Ikkalasi bir tomonga borish</option>
+          </select>
+          <div id="bk-walls-row" class="hidden">
+            <label for="bk-walls">Devorlar soni</label>
+            <select id="bk-walls">
+              <option value="10">10 ta</option>
+              <option value="15">15 ta</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <label for="code">Xona kodi bilan qo‘shilish</label>
+        <div class="row">
+          <input id="code" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters">
+          <button id="btn-join" class="btn">Kirish</button>
+        </div>
+      </div>
+      <p id="home-error" class="error" role="alert"></p>
+    </section>
+
+    <!-- KUTISH ZALI -->
+    <section id="view-lobby" class="view hidden">
+      <h1>Kutish zali</h1>
+      <p id="lobby-game" class="muted"></p>
+      <p class="muted">Bu kodni do‘stingizga yuboring:</p>
+      <div class="code-box" id="room-code">------</div>
+      <p class="muted small">yoki shu havolani yuboring:</p>
+      <div class="link-box" id="room-link"></div>
+      <div class="row center">
+        <button id="btn-copy-code" class="btn">Kodni nusxalash</button>
+        <button id="btn-copy-link" class="btn">Havolani nusxalash</button>
+      </div>
+      <p class="muted pulse">Raqib kutilmoqda…</p>
+      <button id="btn-lobby-leave" class="btn ghost">Bekor qilish</button>
+    </section>
+
+    <!-- O'YIN OYNASI -->
+    <section id="view-game" class="view hidden">
+      <div class="scoreboard">
+        <div id="p-x" class="player"></div>
+        <div class="vs">VS</div>
+        <div id="p-o" class="player"></div>
+      </div>
+
+      <p id="game-title" class="muted small"></p>
+      <div id="status" class="status" aria-live="polite"></div>
+      <div id="emoji-bar" class="emoji-bar hidden" aria-label="Emoji yuborish"></div>
+
+      <!-- X-O taxtasi -->
+      <div id="board" class="board"></div>
+
+      <!-- Blockade -->
+      <div id="bk-area" class="hidden">
+        <div class="tools">
+          <button id="tool-move" class="btn tool">Yurish</button>
+          <button id="tool-h" class="btn tool">▬ Devor</button>
+          <button id="tool-v" class="btn tool">▮ Devor</button>
+        </div>
+        <div id="bk-board" class="bk-board"></div>
+        <p id="bk-help" class="muted small"></p>
+      </div>
+
+      <div id="result" class="result hidden"></div>
+
+      <div class="row center">
+        <button id="btn-rematch" class="btn primary hidden">Yana o‘ynash</button>
+        <button id="btn-resign" class="btn danger hidden">🏳️ Taslim bo‘lish</button>
+        <button id="btn-leave" class="btn ghost">Chiqish</button>
+      </div>
+      <p id="game-error" class="error" role="alert"></p>
+      <p class="muted small">Xona: <b id="game-code"></b></p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <div id="fx" class="fx"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
