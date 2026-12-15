@@ -95,40 +95,42 @@
     </section>
 
     <!-- O'YIN OYNASI -->
-    <section id="view-game" class="view hidden">
-      <div class="scoreboard">
-        <div id="p-x" class="player"></div>
-        <div class="vs">VS</div>
-        <div id="p-o" class="player"></div>
+    <section id="view-game" class="view hidden game">
+      <div class="gbar">
+        <span id="game-title" class="gtitle"></span>
+        <span class="gcode">Xona: <b id="game-code"></b></span>
       </div>
 
-      <p id="game-title" class="muted small"></p>
+      <div id="p-opp" class="pbar"></div>
       <div id="status" class="status" aria-live="polite"></div>
-      <div id="emoji-bar" class="emoji-bar hidden" aria-label="Emoji yuborish"></div>
 
       <!-- X-O taxtasi -->
       <div id="board" class="board"></div>
 
-      <!-- Blockade -->
-      <div id="bk-area" class="hidden">
-        <div class="tools">
-          <button id="tool-move" class="btn tool">Yurish</button>
-          <button id="tool-h" class="btn tool">▬ Devor</button>
-          <button id="tool-v" class="btn tool">▮ Devor</button>
-        </div>
+      <!-- Blockade taxtasi -->
+      <div id="bk-area" class="bk-frame hidden">
         <div id="bk-board" class="bk-board"></div>
-        <p id="bk-help" class="muted small"></p>
       </div>
 
-      <div id="result" class="result hidden"></div>
+      <div id="p-me" class="pbar me"></div>
 
-      <div class="row center">
-        <button id="btn-rematch" class="btn primary hidden">Yana o‘ynash</button>
-        <button id="btn-resign" class="btn danger hidden">🏳️ Taslim bo‘lish</button>
-        <button id="btn-leave" class="btn ghost">Chiqish</button>
+      <!-- Blockade: sudrab qo'yiladigan devorlar -->
+      <div id="bk-tray" class="bk-tray hidden">
+        <div class="wall-piece" data-o="h" aria-label="Gorizontal devor"><i class="h"></i></div>
+        <div class="wall-piece" data-o="v" aria-label="Vertikal devor"><i class="v"></i></div>
       </div>
+      <p id="bk-help" class="hint"></p>
+
+      <div id="emoji-bar" class="emoji-bar hidden" aria-label="Emoji yuborish"></div>
+
+      <nav class="actions">
+        <button id="btn-rematch" class="act primary hidden"><span>🔄</span>Yana o‘ynash</button>
+        <button id="btn-resign" class="act hidden"><span>🏳️</span>Taslim bo‘lish</button>
+        <button id="btn-emoji" class="act"><span>😊</span>Emoji</button>
+        <button id="btn-leave" class="act"><span>🚪</span>Chiqish</button>
+      </nav>
       <p id="game-error" class="error" role="alert"></p>
-      <p class="muted small">Xona: <b id="game-code"></b></p>
+      <div id="result" class="result hidden"></div>
     </section>
   </main>
 

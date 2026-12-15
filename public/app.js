@@ -6,17 +6,16 @@
   const views = { home: $('view-home'), lobby: $('view-lobby'), game: $('view-game') };
 
   const MODE_NAMES = {
-    face: 'Bir-biriga qarab borish',
-    flag: 'O‘rtadagi bayroqqa borish',
-    same: 'Ikkalasi bir tomonga borish',
+    face: 'Bir-biriga qarab',
+    flag: 'Bayroqqa',
+    same: 'Bir tomonga',
   };
 
-  let session = null; // { code, token }
-  let state = null;   // serverdan kelgan oxirgi holat
-  let tool = 'move';  // Blockade: 'move' | 'h' | 'v'
-  let pending = null; // Blockade: tasdiqlanmagan devor { o, dr, dc }
-  let seenHit;        // Blockade: oxirgi ko'rsatilgan zarba (qayta ko'rsatmaslik uchun)
+  let session = null;   // { code, token }
+  let state = null;     // serverdan kelgan oxirgi holat
+  let seenHit;          // Blockade: oxirgi ko'rsatilgan zarba (qayta ko'rsatmaslik uchun)
   let clockBase = null; // soat: { X, O, turn, at }
+  let drag = null;      // Blockade: sudralayotgan devor
   const EMOJIS = ['👍', '😂', '😮', '😡', '😭']; // serverdagi tartib bilan bir xil
 
   // ---------- Yordamchilar ----------
@@ -32,6 +31,7 @@
   }
   function show(name) {
     Object.entries(views).forEach(([k, el]) => el.classList.toggle('hidden', k !== name));
+    document.body.classList.toggle('in-game', name === 'game');
   }
   let toastTimer;
   function toast(msg) {
@@ -57,10 +57,9 @@
   function goHome(msg) {
     saveSession(null);
     state = null;
-    pending = null;
-    tool = 'move';
     seenHit = undefined;
     clockBase = null;
+    cancelDrag();
     show('home');
     $('home-error').textContent = msg || '';
     history.replaceState(null, '', location.pathname);
@@ -84,11 +83,7 @@
     render(res.state);
   }
 
-  socket.on('room:state', (s) => {
-    // Navbat almashganda devor rejimidan "Yurish"ga qaytamiz
-    if (!state || state.turn !== s.turn || state.round !== s.round) { pending = null; tool = 'move'; }
-    render(s);
-  });
+  socket.on('room:state', (s) => render(s));
   socket.on('room:closed', ({ reason }) => goHome(reason));
 
   // ---------- Bosh sahifa tugmalari ----------
@@ -145,17 +140,23 @@
 
   // Taslim bo'lish: tasodifan bosilmasligi uchun 2 marta bosish kerak
   let resignTimer;
+  function setAct(btn, icon, text) {
+    btn.textContent = '';
+    const i = document.createElement('span');
+    i.textContent = icon;
+    btn.append(i, text);
+  }
   function resetResign() {
     clearTimeout(resignTimer);
     const b = $('btn-resign');
     b.classList.remove('confirm');
-    b.textContent = '🏳️ Taslim bo‘lish';
+    setAct(b, '🏳️', 'Taslim bo‘lish');
   }
   $('btn-resign').onclick = () => {
     const b = $('btn-resign');
     if (!b.classList.contains('confirm')) {
       b.classList.add('confirm');
-      b.textContent = 'Rostdanmi? Yana bosing';
+      setAct(b, '⚠️', 'Yana bosing');
       clearTimeout(resignTimer);
       resignTimer = setTimeout(resetResign, 3000);
       return;
@@ -171,8 +172,7 @@
     $('game-error').textContent = '';
     socket.emit('game:move', { move }, (res) => {
       if (!res.ok) {
-        pending = null;
-        $('game-error').textContent = res.error;
+        toast(res.error);
         if (state) render(state);
       }
     });
@@ -192,25 +192,49 @@
     }
   }
 
-  // ---------- Umumiy: o'yinchi kartochkalari ----------
-  function renderPlayer(el, p, active, extra) {
+  // ---------- O'yinchi panellari: raqib tepada, siz pastda ----------
+  function renderBar(el, p, active, s) {
     el.textContent = '';
     el.classList.toggle('active', !!active);
     el.classList.toggle('offline', !!p && !p.connected);
-    if (!p) { el.textContent = '—'; return; }
+    if (!p) return;
+    el.dataset.sym = p.symbol;
+
+    const av = document.createElement('div');
+    av.className = 'avatar sym-bg-' + p.symbol;
+    av.textContent = p.symbol;
+
+    const info = document.createElement('div');
+    info.className = 'pinfo';
     const n = document.createElement('div');
     n.className = 'pname';
-    n.textContent = p.name + (p.isHost ? ' 👑' : '');
+    n.textContent = p.name + (p.isHost ? ' 👑' : '') + (p.symbol === s.you ? ' (siz)' : '');
     const m = document.createElement('div');
     m.className = 'pmeta';
-    const sym = document.createElement('b');
-    sym.className = 'sym-' + p.symbol;
-    sym.textContent = p.symbol;
-    m.append(sym, ` · 🏆 ${p.wins}` + (extra || '') + (p.connected ? '' : ' · aloqa yo‘q'));
+    m.textContent = `🏆 ${p.wins}` + (p.connected ? '' : ' · aloqa yo‘q');
+    info.append(n, m);
+
+    const right = document.createElement('div');
+    right.className = 'pright';
+    if (s.gameType === 'blockade') {
+      const total = s.options.walls;
+      const left = s.bk.wallsLeft[p.symbol];
+      const segs = document.createElement('div');
+      segs.className = 'segs sym-' + p.symbol;
+      segs.title = `Qolgan devor: ${left}`;
+      for (let i = 0; i < total; i++) {
+        const d = document.createElement('i');
+        if (i < left) d.className = 'on';
+        segs.appendChild(d);
+      }
+      right.appendChild(segs);
+    }
     const tm = document.createElement('div');
     tm.className = 'ptime';
     tm.dataset.sym = p.symbol;
-    el.append(n, m, tm);
+    right.appendChild(tm);
+
+    el.append(av, info, right);
   }
 
   // ---------- Soat ----------
@@ -239,16 +263,21 @@
     b.className = 'emoji-btn';
     b.textContent = e;
     b.setAttribute('aria-label', 'Emoji ' + e);
-    b.onclick = () => socket.emit('emoji:send', { i }, () => {});
+    b.onclick = () => {
+      socket.emit('emoji:send', { i }, () => {});
+      bar.classList.add('hidden');
+    };
     bar.appendChild(b);
   });
+  $('btn-emoji').onclick = () => bar.classList.toggle('hidden');
   socket.on('emoji:show', ({ from, emoji }) => {
-    const r = $(from === 'X' ? 'p-x' : 'p-o').getBoundingClientRect();
+    const target = state && from === state.you ? $('p-me') : $('p-opp');
+    const r = target.getBoundingClientRect();
     const d = document.createElement('div');
     d.className = 'float-emoji';
     d.textContent = emoji;
-    d.style.left = r.left + r.width / 2 + 'px';
-    d.style.top = r.bottom - 10 + 'px';
+    d.style.left = r.left + 40 + 'px';
+    d.style.top = r.top - 10 + 'px';
     d.style.setProperty('--dx', Math.round((Math.random() - 0.5) * 80) + 'px');
     $('fx').appendChild(d);
     setTimeout(() => d.remove(), 2200);
@@ -348,20 +377,18 @@
     $('board').classList.toggle('hidden', isBk);
     $('bk-area').classList.toggle('hidden', !isBk);
 
-    const px = s.players.find((p) => p.symbol === 'X');
-    const po = s.players.find((p) => p.symbol === 'O');
+    const me = s.players.find((p) => p.symbol === s.you);
+    const opp = s.players.find((p) => p.symbol !== s.you);
     const playing = s.status === 'IN_PROGRESS';
-    const left = (sym) => (isBk ? ` · 🧱 ${s.bk.wallsLeft[sym]}` : '');
-    renderPlayer($('p-x'), px, playing && s.turn === 'X', left('X'));
-    renderPlayer($('p-o'), po, playing && s.turn === 'O', left('O'));
+    renderBar($('p-me'), me, playing && s.turn === s.you, s);
+    renderBar($('p-opp'), opp, playing && opp && s.turn === opp.symbol, s);
 
     clockBase = { X: s.clock.X, O: s.clock.O, turn: s.clockTurn, at: performance.now() };
     updateClocks();
-    $('emoji-bar').classList.remove('hidden');
 
     const myTurn = playing && s.turn === s.you;
     if (isBk) { renderBlockade(s, myTurn); detectHit(s); }
-    else renderTicTacToe(s, myTurn);
+    else { renderTicTacToe(s, myTurn); $('bk-tray').classList.add('hidden'); $('bk-help').textContent = ''; }
     renderResult(s);
 
     const st = $('status');
@@ -374,7 +401,8 @@
       else st.textContent = 'Siz yutqazdingiz';
       st.classList.add(!s.draw && s.winner === s.you ? 'win' : s.draw ? 'draw' : 'lose');
     } else if (myTurn) {
-      st.textContent = isBk ? 'Sizning navbatingiz' : `Sizning navbatingiz (${s.you})`;
+      st.textContent = 'Sizning navbatingiz';
+      st.classList.add('mine');
     } else {
       st.textContent = 'Raqib yurishini kuting…';
     }
@@ -385,9 +413,8 @@
 
     const rematch = $('btn-rematch');
     rematch.classList.toggle('hidden', s.status !== 'FINISHED');
-    const me = s.players.find((p) => p.symbol === s.you);
     rematch.disabled = !!(me && me.wantsRematch);
-    rematch.textContent = me && me.wantsRematch ? 'Raqib kutilmoqda…' : 'Yana o‘ynash';
+    setAct(rematch, '🔄', me && me.wantsRematch ? 'Kutilmoqda…' : 'Yana o‘ynash');
   }
 
   function renderTicTacToe(s, myTurn) {
@@ -401,49 +428,79 @@
     });
   }
 
-  // ---------- Blockade ----------
-  function setTool(t) {
-    tool = t;
-    pending = null;
-    if (state) render(state);
+  // ---------- Blockade: qoidalar (serverdagi bilan bir xil, oldindan tekshirish uchun) ----------
+  const LAST = 8;
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  function blocked(walls, r, c, dr, dc) {
+    const nr = r + dr, nc = c + dc;
+    if (nr < 0 || nr > LAST || nc < 0 || nc > LAST) return true;
+    if (dr !== 0) {
+      const top = Math.min(r, nr);
+      return walls.some((w) => w.o === 'h' && w.r === top && (w.c === c || w.c === c - 1));
+    }
+    const left = Math.min(c, nc);
+    return walls.some((w) => w.o === 'v' && w.c === left && (w.r === r || w.r === r - 1));
   }
-  $('tool-move').onclick = () => setTool('move');
-  $('tool-h').onclick = () => setTool('h');
-  $('tool-v').onclick = () => setTool('v');
+  const atGoal = (g, p) => (g.kind === 'cell' ? p.r === g.r && p.c === g.c : p.r === g.row);
+  function hasPath(walls, from, goal) {
+    const seen = new Set([from.r * 9 + from.c]);
+    const q = [from];
+    while (q.length) {
+      const p = q.shift();
+      if (atGoal(goal, p)) return true;
+      for (const [dr, dc] of DIRS) {
+        if (blocked(walls, p.r, p.c, dr, dc)) continue;
+        const k = (p.r + dr) * 9 + p.c + dc;
+        if (!seen.has(k)) { seen.add(k); q.push({ r: p.r + dr, c: p.c + dc }); }
+      }
+    }
+    return false;
+  }
+  function conflicts(walls, w) {
+    return walls.some((x) => {
+      if (x.o === w.o) {
+        return w.o === 'h'
+          ? x.r === w.r && Math.abs(x.c - w.c) <= 1
+          : x.c === w.c && Math.abs(x.r - w.r) <= 1;
+      }
+      return x.r === w.r && x.c === w.c;
+    });
+  }
+  // Devor qo'yib bo'ladimi? Bo'lmasa sababini qaytaradi
+  function wallProblem(bk, w) {
+    if (conflicts(bk.walls, w)) return 'Bu yerda boshqa devor bor';
+    const next = [...bk.walls, w];
+    if (!hasPath(next, bk.pawns.X, bk.goals.X) || !hasPath(next, bk.pawns.O, bk.goals.O)) {
+      return 'Yo‘lni butunlay to‘sib bo‘lmaydi';
+    }
+    return null;
+  }
 
-  function el(cls, row, col, parent) {
-    const d = document.createElement('div');
-    d.className = cls;
-    d.style.gridRow = row;
-    d.style.gridColumn = col;
-    parent.appendChild(d);
-    return d;
+  // ---------- Blockade: chizish ----------
+  // O o'yinchi 1- va 2-rejimda taxtani aylantirib ko'radi: o'zi doim pastda bo'ladi.
+  const isFlipped = (s) => s.bk.mode !== 'same' && s.you === 'O';
+  const cellMap = (s, r, c) => (isFlipped(s) ? [8 - r, 8 - c] : [r, c]);
+  const wallMap = (s, r, c) => (isFlipped(s) ? [7 - r, 7 - c] : [r, c]);
+
+  function wallEl(dr, dc, o, cls) {
+    const w = document.createElement('div');
+    w.className = `bk-wall ${o} ${cls || ''}`;
+    w.style.setProperty('--r', dr);
+    w.style.setProperty('--c', dc);
+    $('bk-board').appendChild(w);
+    return w;
   }
 
   function renderBlockade(s, myTurn) {
     const bk = s.bk;
-    // O o'yinchi 1- va 2-rejimda taxtani aylantirib ko'radi: o'zi doim pastda bo'ladi.
-    const flip = bk.mode !== 'same' && s.you === 'O';
-    const cellMap = (r, c) => (flip ? [8 - r, 8 - c] : [r, c]); // o'ziga teskari: ikki tomonga ishlaydi
-    const wallMap = (r, c) => (flip ? [7 - r, 7 - c] : [r, c]);
-
-    const hasWalls = bk.wallsLeft[s.you] > 0;
-    if (!hasWalls && tool !== 'move') tool = 'move';
-    $('tool-move').classList.toggle('on', tool === 'move');
-    $('tool-h').classList.toggle('on', tool === 'h');
-    $('tool-v').classList.toggle('on', tool === 'v');
-    $('tool-move').disabled = !myTurn;
-    $('tool-h').disabled = !myTurn || !hasWalls;
-    $('tool-v').disabled = !myTurn || !hasWalls;
-
     const boardBk = $('bk-board');
     boardBk.textContent = '';
 
-    // Kataklar
     for (let dr = 0; dr < 9; dr++) {
       for (let dc = 0; dc < 9; dc++) {
-        const [r, c] = cellMap(dr, dc);
-        const cell = el('bk-cell', 2 * dr + 1, 2 * dc + 1, boardBk);
+        const [r, c] = cellMap(s, dr, dc);
+        const cell = document.createElement('div');
+        cell.className = 'bk-cell';
 
         const gx = bk.goals.X, go = bk.goals.O;
         if (gx.kind === 'cell') {
@@ -461,67 +518,117 @@
             cell.textContent = '';
             const pawn = document.createElement('div');
             pawn.className = `pawn ${sym}` + (sym === s.you ? ' me' : '');
-            pawn.textContent = sym;
             cell.appendChild(pawn);
           }
         }
 
-        if (myTurn && tool === 'move' && bk.legal.some((m) => m.r === r && m.c === c)) {
+        if (myTurn && bk.legal.some((m) => m.r === r && m.c === c)) {
           cell.classList.add('legal');
           cell.onclick = () => sendMove({ type: 'move', r, c });
         }
+        boardBk.appendChild(cell);
       }
     }
 
-    // Qo'yilgan devorlar
-    const place = (w, cls) => {
-      const [dr, dc] = wallMap(w.r, w.c);
-      return w.o === 'h'
-        ? el(cls, 2 * dr + 2, `${2 * dc + 1} / span 3`, boardBk)
-        : el(cls, `${2 * dr + 1} / span 3`, 2 * dc + 2, boardBk);
-    };
-    bk.walls.forEach((w) => place(w, 'bk-wall'));
+    bk.walls.forEach((w) => {
+      const [dr, dc] = wallMap(s, w.r, w.c);
+      wallEl(dr, dc, w.o);
+    });
 
-    // Devor qo'yish joylari (faqat devor rejimida va o'z navbatida)
-    if (myTurn && (tool === 'h' || tool === 'v')) {
-      for (let dr = 0; dr < 8; dr++) {
-        for (let dc = 0; dc < 8; dc++) {
-          const slot = tool === 'h'
-            ? el('bk-slot h', 2 * dr + 2, `${2 * dc + 1} / span 2`, boardBk)
-            : el('bk-slot v', `${2 * dr + 1} / span 2`, 2 * dc + 2, boardBk);
-          // Sichqoncha ustiga kelganda: haqiqiy devor o'lchamida (3 katak) namuna
-          let hov = null;
-          slot.onmouseenter = () => {
-            const [r, c] = wallMap(dr, dc);
-            hov = place({ r, c, o: tool }, 'bk-wall preview hover');
-          };
-          slot.onmouseleave = () => { if (hov) hov.remove(); hov = null; };
-          slot.onclick = () => {
-            if (pending && pending.o === tool && pending.dr === dr && pending.dc === dc) {
-              const [r, c] = wallMap(dr, dc);
-              sendMove({ type: 'wall', r, c, o: tool });
-            } else {
-              pending = { o: tool, dr, dc };
-              renderBlockade(s, myTurn);
-            }
-          };
-        }
-      }
-      if (pending) {
-        const [r, c] = wallMap(pending.dr, pending.dc);
-        place({ r, c, o: pending.o }, 'bk-wall preview');
-      }
-    }
+    // Sudraladigan devorlar
+    const canWall = myTurn && bk.wallsLeft[s.you] > 0;
+    const tray = $('bk-tray');
+    tray.classList.toggle('hidden', s.status === 'FINISHED');
+    tray.classList.toggle('disabled', !canWall);
 
-    // Yordam matni
-    let help = 'Yo‘l bo‘ylab 1 katak yuring. Raqib yonida tursa, ustidan sakrashingiz mumkin.';
-    if (bk.mode === 'flag') help = '🚩 Markazdagi bayroqqa birinchi yetgan yutadi. ' + help;
-    else if (bk.mode === 'same') help = 'Ikkalangiz ham tepa qatorga borasiz: kim birinchi yetsa, yutadi. ' + help;
-    else help = 'Raqibning qatoriga birinchi yetgan yutadi. ' + help;
-    if (tool !== 'move') help = 'Devor 2 katak uzunlikda. Joyni bir marta bosing, tasdiqlash uchun yana bosing.';
-    if (!myTurn && s.status === 'IN_PROGRESS') help = 'Raqib o‘ylayapti…';
+    let help;
+    if (s.status === 'FINISHED') help = '';
+    else if (!myTurn) help = 'Raqib o‘ylayapti…';
+    else if (bk.mode === 'flag') help = '🚩 Bayroqqa birinchi yeting. Yashil nuqtaga bosing yoki devorni sudrab qo‘ying';
+    else if (bk.mode === 'same') help = 'Tepa qatorga birinchi yeting. Yashil nuqtaga bosing yoki devorni sudrab qo‘ying';
+    else help = 'Raqib tomonga birinchi yeting. Yashil nuqtaga bosing yoki devorni sudrab qo‘ying';
+    if (myTurn && bk.wallsLeft[s.you] <= 0) help = 'Devorlaringiz tugadi — faqat yura olasiz';
     $('bk-help').textContent = help;
   }
+
+  // ---------- Blockade: devorni barmoq bilan sudrash ----------
+  function cancelDrag() {
+    if (!drag) return;
+    drag.ghost.remove();
+    if (drag.preview) drag.preview.remove();
+    drag.piece.classList.remove('dragging');
+    drag = null;
+  }
+
+  // Barmoq turgan nuqtaga eng yaqin devor joyi (ko'rinadigan taxta bo'yicha)
+  function snapSlot(x, y) {
+    const board = $('bk-board');
+    const rect = board.getBoundingClientRect();
+    const g = parseFloat(getComputedStyle(board).getPropertyValue('--gpx')) || 6;
+    const unit = (rect.width + g) / 9; // katak + oraliq
+    const lx = x - rect.left, ly = y - rect.top;
+    const margin = unit * 0.6;
+    if (lx < -margin || ly < -margin || lx > rect.width + margin || ly > rect.height + margin) return null;
+    const clamp = (v) => Math.max(0, Math.min(7, v));
+    return { dr: clamp(Math.round(ly / unit) - 1), dc: clamp(Math.round(lx / unit) - 1) };
+  }
+
+  function onDragMove(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    // Barmoq devorni yopib qo'ymasligi uchun telefonda devor barmoqdan tepada turadi
+    const lift = e.pointerType === 'mouse' ? 0 : 56;
+    const x = e.clientX, y = e.clientY - lift;
+    drag.ghost.style.left = x + 'px';
+    drag.ghost.style.top = y + 'px';
+
+    const slot = snapSlot(x, y);
+    if (drag.preview && !drag.preview.isConnected) drag.preview = null;
+    if (!slot) {
+      drag.slot = null;
+      drag.ghost.classList.remove('hidden');
+      if (drag.preview) { drag.preview.remove(); drag.preview = null; }
+      return;
+    }
+    drag.ghost.classList.add('hidden');
+    const [r, c] = wallMap(state, slot.dr, slot.dc);
+    const problem = wallProblem(state.bk, { r, c, o: drag.o });
+    drag.slot = { r, c, problem };
+    if (!drag.preview) drag.preview = wallEl(slot.dr, slot.dc, drag.o, 'preview');
+    drag.preview.style.setProperty('--r', slot.dr);
+    drag.preview.style.setProperty('--c', slot.dc);
+    drag.preview.classList.toggle('bad', !!problem);
+  }
+
+  function onDragEnd(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { slot, o } = drag;
+    cancelDrag();
+    if (!slot) return;
+    if (slot.problem) return toast(slot.problem);
+    sendMove({ type: 'wall', r: slot.r, c: slot.c, o });
+  }
+
+  document.querySelectorAll('.wall-piece').forEach((piece) => {
+    piece.addEventListener('pointerdown', (e) => {
+      if (!state || state.gameType !== 'blockade' || state.status !== 'IN_PROGRESS') return;
+      if (state.turn !== state.you) return toast('Hozir raqibning navbati');
+      if (state.bk.wallsLeft[state.you] <= 0) return toast('Devorlaringiz tugadi');
+      e.preventDefault();
+      cancelDrag();
+      const o = piece.dataset.o;
+      const ghost = document.createElement('div');
+      ghost.className = 'wall-ghost ' + o;
+      ghost.style.setProperty('--len', $('bk-board').getBoundingClientRect().width * 0.21 + 'px');
+      document.body.appendChild(ghost);
+      piece.classList.add('dragging');
+      drag = { id: e.pointerId, o, piece, ghost, preview: null, slot: null };
+      onDragMove(e);
+    });
+  });
+  window.addEventListener('pointermove', onDragMove, { passive: false });
+  window.addEventListener('pointerup', onDragEnd);
+  window.addEventListener('pointercancel', cancelDrag);
 
   // ---------- Boshlang'ich holat ----------
   try { $('name').value = localStorage.getItem('pz_name') || ''; } catch {}
